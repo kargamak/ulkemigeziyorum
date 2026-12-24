@@ -1,9 +1,9 @@
 const STATUSES = [
-  { id: 'visited', label: 'Gezdim', color: 'var(--visited)' },
-  { id: 'passed', label: 'Üstünden geçtim', color: 'var(--passed)' },
-  { id: 'want', label: 'Gitmek istiyorum', color: 'var(--want)' },
-  { id: 'no', label: 'Gitmem', color: 'var(--no)' },
-  { id: '', label: 'Gezmedim', color: '#fff' },
+  { id: 'visited', label: 'Gezdim', color: 'var(--map-visited)' },
+  { id: 'passed', label: 'Üstünden geçtim', color: 'var(--map-transited)' },
+  { id: 'want', label: 'Gitmek istiyorum', color: 'var(--map-wishlist)' },
+  { id: 'no', label: 'Gitmem', color: 'var(--map-avoid)' },
+  { id: '', label: 'Gezmedim', color: 'var(--map-unvisited)' },
 ];
 const KEY = 'ulkemi-geziyorum';
 let data = {};
@@ -18,13 +18,23 @@ const svg = $('map');
 svg.setAttribute('viewBox', `0 0 ${MAP_W} ${MAP_H}`);
 const paths = {};
 const NS = 'http://www.w3.org/2000/svg';
-const gp = document.createElementNS(NS, 'g'), gl = document.createElementNS(NS, 'g');
-svg.append(gp, gl);
+const gp = document.createElementNS(NS, 'g');
+const gb = document.createElementNS(NS, 'g');
+const gl = document.createElementNS(NS, 'g');
+gp.setAttribute('class', 'provinces');
+gb.setAttribute('class', 'borders');
+gl.setAttribute('class', 'labels');
+svg.append(gp, gb, gl);
 PROVINCES.forEach(p => {
-  const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  const el = document.createElementNS(NS, 'path');
   el.setAttribute('d', p.d);
   el.setAttribute('fill-rule', 'evenodd');
   el.onclick = e => { e.stopPropagation(); select(p.n); };
+  el.onpointerenter = e => {
+    if (e.pointerType !== 'mouse' || p.n === selected) return;
+    gp.appendChild(el);
+    if (selected && paths[selected]) gp.appendChild(paths[selected]);
+  };
   el.onpointermove = e => {
     if (e.pointerType !== 'mouse') return;
     const t = $('tip'); t.hidden = false; t.textContent = p.n;
@@ -33,6 +43,11 @@ PROVINCES.forEach(p => {
   el.onpointerleave = () => $('tip').hidden = true;
   gp.appendChild(el);
   paths[p.n] = el;
+
+  const bd = document.createElementNS(NS, 'path');
+  bd.setAttribute('d', p.d);
+  bd.setAttribute('fill-rule', 'evenodd');
+  gb.appendChild(bd);
 });
 
 const centers = [];
@@ -47,18 +62,24 @@ PROVINCES.forEach(p => {
   t.textContent = p.n;
   gl.appendChild(t);
 });
-$('labels').checked = localStorage.getItem(KEY + '-labels') === '1';
+let showLabels = false;
+try { showLabels = localStorage.getItem(KEY + '-labels') === '1'; } catch (e) {}
 const applyLabels = () => {
-  svg.classList.toggle('show-labels', $('labels').checked);
-  localStorage.setItem(KEY + '-labels', $('labels').checked ? '1' : '0');
+  svg.classList.toggle('show-labels', showLabels);
+  $('labels').setAttribute('aria-pressed', String(showLabels));
+  try { localStorage.setItem(KEY + '-labels', showLabels ? '1' : '0'); } catch (e) {}
 };
-$('labels').onchange = applyLabels;
+$('labels').onclick = e => { e.stopPropagation(); showLabels = !showLabels; applyLabels(); };
 applyLabels();
 
 $('close').onclick = closePop;
 $('detail').onclick = e => e.stopPropagation();
 document.addEventListener('click', closePop);
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!$('detail').hidden) closePop();
+  else if (panelOpen) setPanel(false);
+});
 function closePop() { $('detail').hidden = true; selected = null; refresh(); }
 
 $('legend').innerHTML = STATUSES.map(s => `<li><i style="--c:${s.color}"></i>${s.label}</li>`).join('');
@@ -116,7 +137,7 @@ function renderList() {
     const d = data[p.n] || {};
     const li = document.createElement('li');
     li.innerHTML = `<i style="--c:${colorOf(d.s)}"></i>${p.n}${d.note ? '<small>not</small>' : ''}`;
-    li.onclick = e => { e.stopPropagation(); select(p.n); };
+    li.onclick = e => { e.stopPropagation(); if (isMobile()) setPanel(false); select(p.n); };
     $('list').appendChild(li);
   });
 }
@@ -136,38 +157,79 @@ function refresh() {
 }
 refresh();
 
+// ---- Tema (açık / koyu) ----
+let dark = false;
+try { dark = localStorage.getItem(KEY + '-theme') === 'dark'; } catch (e) {}
+const applyTheme = () => {
+  if (dark) document.documentElement.dataset.theme = 'dark';
+  else delete document.documentElement.dataset.theme;
+  $('theme').setAttribute('aria-pressed', String(dark));
+  $('theme').setAttribute('aria-label', dark ? 'Açık temaya geç' : 'Koyu temaya geç');
+  $('theme').title = dark ? 'Açık tema' : 'Koyu tema';
+  const m = document.querySelector('meta[name=theme-color]');
+  if (m) m.content = dark ? '#111214' : '#fafaf8';
+  try { localStorage.setItem(KEY + '-theme', dark ? 'dark' : 'light'); } catch (e) {}
+};
+$('theme').onclick = e => { e.stopPropagation(); dark = !dark; applyTheme(); };
+applyTheme();
+
 // ---- Paylaşım görseli ----
-const HEX = { visited: '#4f9d7a', passed: '#6c9bc9', want: '#e0a03c', no: '#c9605c', '': '#ffffff' };
+const PALETTE = {
+  light: {
+    bg: '#FAFAF8', ink: '#222222', muted: '#555552', borderSolid: '#222222', borderOpacity: 0.35, borderWidth: 1, legendStroke: 'rgba(34,34,34,0.35)', halo: '#FFFFFF',
+    visited: '#36B37E', passed: '#5288C8', want: '#CFA044', no: '#CF5B5B', '': '#FFFFFF',
+  },
+  dark: {
+    bg: '#111214', ink: '#EAECEF', muted: '#B8BDC7', borderSolid: '#111214', borderOpacity: 1, borderWidth: 1.2, legendStroke: 'rgba(255,255,255,0.25)', halo: '#1A1C20',
+    visited: '#36B37E', passed: '#6096D4', want: '#D6A447', no: '#D65D5D', '': '#292B30',
+  },
+};
 function buildImage() {
+  const P = dark ? PALETTE.dark : PALETTE.light;
   const S = 2, W = 1200, mapW = 1100, mapH = mapW * MAP_H / MAP_W, top = 100, legendH = 130;
   const H = top + mapH + legendH;
   const c = document.createElement('canvas');
   c.width = W * S; c.height = H * S;
   const x = c.getContext('2d');
   x.scale(S, S);
-  x.fillStyle = '#fafaf8'; x.fillRect(0, 0, W, H);
+  x.fillStyle = P.bg; x.fillRect(0, 0, W, H);
   const font = 'Inter, system-ui, sans-serif';
   const cnt = id => Object.values(data).filter(d => d.s === id).length;
-  x.fillStyle = '#222'; x.textBaseline = 'middle'; x.textAlign = 'left';
+  x.fillStyle = P.ink; x.textBaseline = 'middle'; x.textAlign = 'left';
   x.font = '500 34px ' + font;
   x.fillText('Ülkemi Geziyorum', 50, 50);
-  x.font = '400 18px ' + font; x.textAlign = 'right'; x.fillStyle = '#8a8a85';
+  x.font = '400 18px ' + font; x.textAlign = 'right'; x.fillStyle = P.muted;
   x.fillText(cnt('visited') + '/81 il gezildi', W - 50, 50);
 
   x.save();
   x.translate((W - mapW) / 2, top); x.scale(mapW / MAP_W, mapW / MAP_W);
-  x.lineJoin = 'round'; x.lineWidth = 0.8; x.strokeStyle = '#222';
   PROVINCES.forEach(p => {
-    x.fillStyle = HEX[(data[p.n] || {}).s || ''];
-    const path = new Path2D(p.d);
-    x.fill(path, 'evenodd'); x.stroke(path);
+    x.fillStyle = P[(data[p.n] || {}).s || ''];
+    x.fill(new Path2D(p.d), 'evenodd');
   });
-  if ($('labels').checked) {
-    x.font = '500 10.5px ' + font; x.textAlign = 'center'; x.fillStyle = '#222';
-    x.lineWidth = 2.5; x.strokeStyle = '#fff';
-    centers.forEach(([n, cx, cy]) => { x.strokeText(n, cx, cy); x.fillText(n, cx, cy); });
-  }
   x.restore();
+
+  // Ortak sınırların çift çizimle parlamaması için ayrı katmanda çizip tek seferde birleştir
+  const bc = document.createElement('canvas');
+  bc.width = W * S; bc.height = H * S;
+  const bx = bc.getContext('2d');
+  bx.scale(S, S);
+  bx.translate((W - mapW) / 2, top); bx.scale(mapW / MAP_W, mapW / MAP_W);
+  bx.lineCap = 'round'; bx.lineJoin = 'round'; bx.lineWidth = P.borderWidth * (MAP_W / mapW); bx.strokeStyle = P.borderSolid;
+  PROVINCES.forEach(p => bx.stroke(new Path2D(p.d)));
+  x.save();
+  x.globalAlpha = P.borderOpacity;
+  x.drawImage(bc, 0, 0, W, H);
+  x.restore();
+
+  if (showLabels) {
+    x.save();
+    x.translate((W - mapW) / 2, top); x.scale(mapW / MAP_W, mapW / MAP_W);
+    x.font = '500 10.5px ' + font; x.textAlign = 'center'; x.fillStyle = P.ink;
+    x.lineWidth = 2.5; x.strokeStyle = P.halo;
+    centers.forEach(([n, cx, cy]) => { x.strokeText(n, cx, cy); x.fillText(n, cx, cy); });
+    x.restore();
+  }
 
   const marked = Object.values(data).filter(d => d.s).length;
   const items = STATUSES.map(s => ({ label: s.label, id: s.id, n: s.id ? cnt(s.id) : 81 - marked }));
@@ -175,10 +237,11 @@ function buildImage() {
   items.forEach((it, i) => {
     const lx = 50 + i * colW, ly = top + mapH + 50;
     x.beginPath(); x.arc(lx + 10, ly, 9, 0, Math.PI * 2);
-    x.fillStyle = HEX[it.id]; x.fill(); x.lineWidth = 1.5; x.strokeStyle = '#222'; x.stroke();
-    x.fillStyle = '#222'; x.textAlign = 'left'; x.font = '500 20px ' + font;
+    x.fillStyle = P[it.id]; x.fill();
+    x.lineWidth = 1.2; x.strokeStyle = P.legendStroke; x.stroke();
+    x.fillStyle = P.muted; x.textAlign = 'left'; x.font = '500 20px ' + font;
     x.fillText(it.label, lx + 28, ly - 4);
-    x.fillStyle = '#8a8a85'; x.font = '400 16px ' + font;
+    x.fillStyle = P.muted; x.font = '400 16px ' + font;
     x.fillText(it.n + ' il', lx + 28, ly + 20);
   });
   return c;
@@ -197,15 +260,19 @@ $('share').onclick = e => {
   });
 };
 
-// ---- Sağ paneli aç/kapa ----
-const applyPanel = () => {
-  const on = $('panelToggle').checked;
-  document.querySelector('main').classList.toggle('no-panel', !on);
-  try { localStorage.setItem(KEY + '-panel', on ? '1' : '0'); } catch (e) {}
-};
-try { $('panelToggle').checked = localStorage.getItem(KEY + '-panel') !== '0'; } catch (e) {}
-$('panelToggle').onchange = applyPanel;
-applyPanel();
+// ---- Sağ yan pencere (çekmece) ----
+let panelOpen = false;
+function setPanel(open) {
+  panelOpen = open;
+  $('panel').classList.toggle('open', open);
+  $('panel').setAttribute('aria-hidden', String(!open));
+  $('panelToggle').setAttribute('aria-expanded', String(open));
+  $('panelBackdrop').hidden = !open;
+}
+$('panelToggle').onclick = e => { e.stopPropagation(); setPanel(!panelOpen); };
+$('panelClose').onclick = () => setPanel(false);
+$('panelBackdrop').onclick = () => setPanel(false);
+$('panel').onclick = e => e.stopPropagation();
 
 // ---- Mobil: parmakla yakınlaştır / kaydır ----
 function isMobile() { return matchMedia('(max-width:600px)').matches; }

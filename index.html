@@ -9,15 +9,24 @@
 <meta property="og:description" content="Türkiye il haritanı işaretle ve paylaş.">
 <meta name="theme-color" content="#fafaf8">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><circle cx='5' cy='5' r='4' fill='%234f9d7a'/></svg>">
-<link rel="stylesheet" href="style.css?v=1.1">
+<script>try{if(localStorage.getItem('ulkemi-geziyorum-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
+<link rel="stylesheet" href="style.css?v=1.6">
 </head>
 <body>
 <header>
-  <h1>Ülkemi Geziyorum</h1>
-  <label class="toggle"><input type="checkbox" id="labels"> İsimleri göster</label>
-  <label class="toggle"><input type="checkbox" id="panelToggle" checked> Liste paneli</label>
-  <p id="stats" class="stats"></p>
-  <button id="share" class="share">Haritayı paylaş</button>
+  <div class="brand">
+    <h1>Ülkemi Geziyorum</h1>
+    <p id="stats" class="stats"></p>
+  </div>
+  <div class="actions">
+    <button id="labels" type="button" class="ctrl ctrl-dot" aria-pressed="false">İsimleri göster</button>
+    <button id="panelToggle" type="button" class="ctrl" aria-expanded="false" aria-controls="panel">Liste</button>
+    <button id="theme" type="button" class="ctrl ctrl-icon" aria-pressed="false" aria-label="Koyu temaya geç" title="Koyu tema">
+      <svg class="ico-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      <svg class="ico-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+    </button>
+    <button id="share" class="share">Haritayı paylaş</button>
+  </div>
 </header>
 
 <main>
@@ -40,7 +49,12 @@
     <textarea id="note" placeholder="Anılar, gidilecek yerler, yenilecekler…"></textarea>
   </div>
 
-  <aside class="panel">
+  <div id="panelBackdrop" class="backdrop" hidden></div>
+  <aside id="panel" class="panel" aria-label="İl listesi" aria-hidden="true">
+    <div class="panel-head">
+      <h2>İller</h2>
+      <button id="panelClose" type="button" class="panel-close" aria-label="Listeyi kapat">×</button>
+    </div>
 
     <div class="list-head">
       <input id="search" type="search" placeholder="İl ara…" aria-label="İl ara">
@@ -51,6 +65,6 @@
 </main>
 
 <script src="map-data.js"></script>
-<script src="app.js?v=1.1"></script>
+<script src="app.js?v=1.6"></script>
 </body>
 </html>
