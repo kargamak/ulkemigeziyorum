@@ -30,11 +30,6 @@ PROVINCES.forEach(p => {
   el.setAttribute('d', p.d);
   el.setAttribute('fill-rule', 'evenodd');
   el.onclick = e => { e.stopPropagation(); select(p.n); };
-  el.onpointerenter = e => {
-    if (e.pointerType !== 'mouse' || p.n === selected) return;
-    gp.appendChild(el);
-    if (selected && paths[selected]) gp.appendChild(paths[selected]);
-  };
   el.onpointermove = e => {
     if (e.pointerType !== 'mouse') return;
     const t = $('tip'); t.hidden = false; t.textContent = p.n;
@@ -50,14 +45,115 @@ PROVINCES.forEach(p => {
   gb.appendChild(bd);
 });
 
+function ringArea(r) {
+  let a = 0;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    a += r[j][0] * r[i][1] - r[i][0] * r[j][1];
+  }
+  return a / 2;
+}
+function ringCentroid(r) {
+  let cx = 0, cy = 0, a = 0;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const f = r[j][0] * r[i][1] - r[i][0] * r[j][1];
+    cx += (r[j][0] + r[i][0]) * f;
+    cy += (r[j][1] + r[i][1]) * f;
+    a += f;
+  }
+  a *= 3;
+  return a ? [cx / a, cy / a] : null;
+}
+function pointInRing(x, y, r) {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i], [xj, yj] = r[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function signedDist(x, y, r) {
+  let minD2 = Infinity;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [ax, ay] = r[j], [bx, by] = r[i];
+    let dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    let t = len2 ? ((x - ax) * dx + (y - ay) * dy) / len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const px = ax + t * dx - x, py = ay + t * dy - y;
+    const d2 = px * px + py * py;
+    if (d2 < minD2) minD2 = d2;
+  }
+  return (pointInRing(x, y, r) ? 1 : -1) * Math.sqrt(minD2);
+}
+function visualCenter(d) {
+  let bestRing = null, maxArea = -1;
+  for (const part of d.split('Z')) {
+    const nums = part.match(/-?\d+(?:\.\d+)?/g);
+    if (!nums || nums.length < 6) continue;
+    const ring = [];
+    for (let i = 0; i + 1 < nums.length; i += 2) ring.push([+nums[i], +nums[i + 1]]);
+    const area = Math.abs(ringArea(ring));
+    if (area > maxArea) { maxArea = area; bestRing = ring; }
+  }
+  if (!bestRing) return null;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const [px, py] of bestRing) {
+    if (px < minX) minX = px; if (px > maxX) maxX = px;
+    if (py < minY) minY = py; if (py > maxY) maxY = py;
+  }
+  let bx = (minX + maxX) / 2, by = (minY + maxY) / 2, bd = signedDist(bx, by, bestRing);
+  const cent = ringCentroid(bestRing);
+  if (cent) {
+    const cd = signedDist(cent[0], cent[1], bestRing);
+    if (cd > bd) { bx = cent[0]; by = cent[1]; bd = cd; }
+  }
+  const N = 12;
+  let sx = (maxX - minX) / N, sy = (maxY - minY) / N;
+  for (let i = 0; i <= N; i++) {
+    for (let j = 0; j <= N; j++) {
+      const cx = minX + i * sx, cy = minY + j * sy;
+      const cd = signedDist(cx, cy, bestRing);
+      if (cd > bd) { bx = cx; by = cy; bd = cd; }
+    }
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    const ox = bx, oy = by;
+    sx /= 2; sy /= 2;
+    for (let i = -2; i <= 2; i++) {
+      for (let j = -2; j <= 2; j++) {
+        const cx = ox + i * sx / 2, cy = oy + j * sy / 2;
+        const cd = signedDist(cx, cy, bestRing);
+        if (cd > bd) { bx = cx; by = cy; bd = cd; }
+      }
+    }
+  }
+  return [bx, by];
+}
+
+const LABEL_OFFSETS = {
+  'Gümüşhane': [-4, -6],
+  'Bayburt': [3, 6],
+  'Kocaeli': [-8, -5],
+  'Sakarya': [-3, 4],
+  'Düzce': [4, -3],
+  'Bartın': [3, -3],
+  'Zonguldak': [-6, -4],
+  'Karabük': [4, 2],
+  'Gaziantep': [3, -4],
+  'Kilis': [0, 3],
+};
 const centers = [];
 PROVINCES.forEach(p => {
   const b = paths[p.n].getBBox();
+  const vc = visualCenter(p.d);
+  const [ox, oy] = LABEL_OFFSETS[p.n] || [0, 0];
+  const [bx, by] = vc || [b.x + b.width / 2, b.y + b.height / 2];
+  const cx = bx + ox, cy = by + oy;
   const t = document.createElementNS(NS, 'text');
-  const cx = b.x + b.width / 2, cy = b.y + b.height / 2 + 2;
   centers.push([p.n, cx, cy]);
   t.setAttribute('x', cx);
   t.setAttribute('y', cy);
+  t.setAttribute('dominant-baseline', 'central');
   t.setAttribute('class', 'lbl');
   t.textContent = p.n;
   gl.appendChild(t);
@@ -151,7 +247,7 @@ function refresh() {
   if (selected) {
     const s = (data[selected] || {}).s || '';
     document.querySelectorAll('#choices button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
-    paths[selected].parentNode.appendChild(paths[selected]);
+    if (paths[selected] !== gp.lastChild) gp.appendChild(paths[selected]);
   }
   renderList(); stats();
 }
