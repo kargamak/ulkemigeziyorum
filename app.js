@@ -9,6 +9,7 @@ const KEY = 'ulkemi-geziyorum';
 let data = {};
 try { data = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
 let selected = null;
+let pickedInPop = false;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} };
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 const $ = id => document.getElementById(id);
@@ -170,13 +171,19 @@ applyLabels();
 
 $('close').onclick = closePop;
 $('detail').onclick = e => e.stopPropagation();
+$('detail').onpointerleave = e => {
+  if (e.pointerType !== 'mouse') return;
+  if (!pickedInPop || $('detail').hidden) return;
+  if (document.activeElement === $('note')) return;
+  closePop();
+};
 document.addEventListener('click', closePop);
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (!$('detail').hidden) closePop();
   else if (panelOpen) setPanel(false);
 });
-function closePop() { $('detail').hidden = true; selected = null; refresh(); }
+function closePop() { pickedInPop = false; $('detail').hidden = true; selected = null; refresh(); }
 
 $('legend').innerHTML = STATUSES.map(s => `<li><i style="--c:${s.color}"></i>${s.label}</li>`).join('');
 $('choices').innerHTML = STATUSES.map(s =>
@@ -185,6 +192,7 @@ $('choices').onclick = e => {
   const b = e.target.closest('button'); if (!b || !selected) return;
   const d = data[selected] ||= {};
   d.s = b.dataset.s;
+  pickedInPop = true;
   persist();
 };
 $('note').oninput = e => {
@@ -206,6 +214,7 @@ function persist(full = true) {
 
 function select(name) {
   selected = name;
+  pickedInPop = false;
   const pop = $('detail');
   $('pname').textContent = name;
   $('note').value = (data[name] || {}).note || '';
